@@ -6,5 +6,6 @@ app/android/key.properties
 app/ios/Pods/
 app/ios/.symlinks/
 ml/checkpoints/
+ml/samples/
 .DS_Store
 __pycache__/

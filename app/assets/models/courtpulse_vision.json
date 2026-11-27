@@ -1,5 +1,5 @@
 {
-  "model": "CourtVisionNet-v1 + FaceEmbedNet-v1",
+  "model": "CourtVisionNet-v2-RealDistilled + FaceEmbedNet-v1",
   "input_size": 128,
   "grid_size": 8,
   "face_size": 32,
@@ -12,9 +12,9 @@
     "CourtCorner"
   ],
   "metrics": {
-    "detector_precision": 0.9012,
-    "detector_recall": 0.9846,
-    "class_accuracy": 0.9821,
+    "detector_precision": 0.9224,
+    "detector_recall": 0.9992,
+    "class_accuracy": 1.0,
     "face_same_id_cosine": 0.915,
     "face_diff_id_cosine": -0.0491
   },

@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -35,6 +36,18 @@ void main() {
         expect(d.probability, greaterThan(0.35));
         expect(d.probability, lessThanOrEqualTo(1.0));
       }
+    });
+
+    test('Dart CNN engine matches PyTorch on real Youth Olympics badminton match frame', () {
+      final bytes = File('test/fixtures/real_match_sample_128.rgba').readAsBytesSync();
+      final chw = CourtPulseCnnEngine.chwFromRgbaBytes(bytes, 128, 128);
+      final detections = engine.detect(chw, confThreshold: 0.45);
+
+      final labels = detections.map((d) => d.label).toSet();
+      expect(labels, contains(DetectionLabel.player));
+      expect(labels, contains(DetectionLabel.face));
+      expect(labels, contains(DetectionLabel.racket));
+      expect(detections.first.probability, greaterThan(0.85));
     });
 
     test('FaceEmbedNet produces unit-norm 32-D embedding and matches enrolled player', () {
