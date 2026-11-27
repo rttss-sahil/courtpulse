@@ -1,5 +1,7 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import '../vision/courtpulse_cnn_engine.dart';
+import '../vision/web_frame_grabber.dart';
 import 'face_enroll_view.dart';
 import 'interactive_tv_view.dart';
 import 'live_court_view.dart';
@@ -55,6 +57,35 @@ class _CourtPulseHomeState extends State<CourtPulseHome> {
                 ),
               ),
               const Spacer(),
+              if (kIsWeb) ...[
+                InkWell(
+                  onTap: () => triggerUrlDownload('https://courtpulse-byn.pages.dev/download/courtpulse.apk'),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF10B981),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.android, size: 12, color: Color(0xFF090D12)),
+                        SizedBox(width: 4),
+                        Text(
+                          'GET APK',
+                          style: TextStyle(
+                            color: Color(0xFF090D12),
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w900,
+                            fontFamily: 'monospace',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(

@@ -23,7 +23,7 @@ android {
 
     defaultConfig {
         applicationId = "com.sahilrathee.courtpulse"
-        minSdk = 21
+        minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName

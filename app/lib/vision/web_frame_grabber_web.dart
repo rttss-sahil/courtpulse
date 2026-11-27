@@ -55,3 +55,15 @@ bool isTvModeUrl() {
     return false;
   }
 }
+
+void triggerUrlDownload(String url) {
+  try {
+    final a = web.HTMLAnchorElement()
+      ..href = url
+      ..target = '_blank'
+      ..rel = 'noopener';
+    web.document.body?.append(a);
+    a.click();
+    a.remove();
+  } catch (_) {}
+}
