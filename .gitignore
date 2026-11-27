@@ -7,5 +7,8 @@ app/ios/Pods/
 app/ios/.symlinks/
 ml/checkpoints/
 ml/samples/
+dist/
+.wrangler/
+app/.wrangler/
 .DS_Store
 __pycache__/
