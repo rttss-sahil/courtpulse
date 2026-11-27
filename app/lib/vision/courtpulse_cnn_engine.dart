@@ -107,21 +107,6 @@ class CourtPulseCnnEngine {
         final rect = Rect.fromLTRB(x1, y1, x2, y2);
         final label = DetectionLabel.fromIndex(bestCls);
 
-        String? idName;
-        double? idConf;
-        if (label == DetectionLabel.face && enrolledPlayers.isNotEmpty) {
-          final faceCrop = cropAndResizeChw(chwRgb128, 128, 128, rect, faceSize, faceSize);
-          final emb = encodeFace(faceCrop);
-          final match = matchEnrolledFace(emb, enrolledPlayers);
-          if (match != null) {
-            idName = match.key;
-            idConf = match.value;
-          } else {
-            idName = 'Unknown Player';
-            idConf = combinedProb;
-          }
-        }
-
         Offset? courtM;
         if (calibration != null) {
           courtM = calibration.projectToCourtMeters(Offset(bx, y2));
@@ -132,14 +117,82 @@ class CourtPulseCnnEngine {
           label: label,
           probability: combinedProb,
           normalizedRect: rect,
-          identityName: idName,
-          identityConfidence: idConf,
           courtMeters: courtM,
         ));
       }
     }
 
-    return _nonMaxSuppression(rawDetections, iouThreshold: 0.45);
+    final nmsDetections = _nonMaxSuppression(rawDetections, iouThreshold: 0.45);
+    if (enrolledPlayers.isEmpty) return nmsDetections;
+
+    // 1-to-1 identity assignment across surviving face boxes so one player cannot label both sides
+    final faceIndices = <int>[];
+    final faceEmbeddings = <int, List<double>>{};
+    for (int i = 0; i < nmsDetections.length; i++) {
+      if (nmsDetections[i].label == DetectionLabel.face) {
+        faceIndices.add(i);
+        final faceCrop = cropAndResizeChw(
+          chwRgb128,
+          128,
+          128,
+          nmsDetections[i].normalizedRect,
+          faceSize,
+          faceSize,
+        );
+        faceEmbeddings[i] = encodeFace(faceCrop);
+      }
+    }
+
+    final candidates = <_FaceMatchCandidate>[];
+    for (final fi in faceIndices) {
+      final emb = faceEmbeddings[fi]!;
+      final faceCenterY = nmsDetections[fi].normalizedRect.center.dy;
+      for (final p in enrolledPlayers) {
+        if (p.embedding.length != emb.length) continue;
+        double dot = 0.0;
+        for (int k = 0; k < emb.length; k++) {
+          dot += emb[k] * p.embedding[k];
+        }
+        // Threshold raised to 0.68 to prevent cross-player false positives;
+        // add tiny side bonus so same-side camera geometry breaks near ties.
+        final sameSide = (p.side == 'A' && faceCenterY >= 0.48) || (p.side == 'B' && faceCenterY < 0.48);
+        if (dot >= 0.68) {
+          candidates.add(_FaceMatchCandidate(
+            faceIndex: fi,
+            player: p,
+            cosine: dot,
+            rankScore: dot + (sameSide ? 0.08 : 0.0),
+          ));
+        }
+      }
+    }
+    candidates.sort((a, b) => b.rankScore.compareTo(a.rankScore));
+
+    final assignedFace = <int, MapEntry<String, double>>{};
+    final usedNames = <String>{};
+    for (final c in candidates) {
+      final key = c.player.name.toLowerCase();
+      if (assignedFace.containsKey(c.faceIndex) || usedNames.contains(key)) continue;
+      final prob = _sigmoid((c.cosine - 0.55) * 8.0).clamp(0.05, 0.998);
+      assignedFace[c.faceIndex] = MapEntry(c.player.name, prob);
+      usedNames.add(key);
+    }
+
+    final finalDetections = List<DetectedObject>.from(nmsDetections);
+    for (final fi in faceIndices) {
+      final d = finalDetections[fi];
+      final match = assignedFace[fi];
+      finalDetections[fi] = DetectedObject(
+        id: d.id,
+        label: d.label,
+        probability: d.probability,
+        normalizedRect: d.normalizedRect,
+        identityName: match?.key ?? 'Unknown Player',
+        identityConfidence: match?.value ?? d.probability,
+        courtMeters: d.courtMeters,
+      );
+    }
+    return finalDetections;
   }
 
   /// Runs FaceEmbedNet on a [3, 32, 32] face crop -> 32-D L2-normalized embedding
@@ -202,9 +255,8 @@ class CourtPulseCnnEngine {
     }
 
     if (bestPlayer == null) return null;
-    // Calibrated confidence from cosine similarity [-1..1] -> [0..0.999]
-    final prob = _sigmoid((bestCos - 0.35) * 6.5).clamp(0.05, 0.998);
-    if (bestCos < 0.25) return null;
+    if (bestCos < 0.68) return null;
+    final prob = _sigmoid((bestCos - 0.55) * 8.0).clamp(0.05, 0.998);
     return MapEntry(bestPlayer.name, prob);
   }
 
@@ -239,22 +291,50 @@ class CourtPulseCnnEngine {
     return out;
   }
 
-  /// Converts mobile CameraImage (YUV420 or BGRA8888) directly into [3, 128, 128] CHW Float32List
-  static Float32List? chwFromCameraImage(CameraImage image) {
+  /// Converts mobile CameraImage (YUV420 or BGRA8888) directly into [3, 128, 128] CHW Float32List,
+  /// applying camera sensorOrientation (0, 90, 180, 270) so pixels match upright preview.
+  static Float32List? chwFromCameraImage(CameraImage image, {int sensorOrientation = 0}) {
     final w = image.width;
     final h = image.height;
     if (w <= 0 || h <= 0 || image.planes.isEmpty) return null;
 
+    final rot = ((sensorOrientation % 360) + 360) % 360;
     final out = Float32List(3 * inputSize * inputSize);
     const planeSize = inputSize * inputSize;
+
+    int srcX(int ox, int oy) {
+      switch (rot) {
+        case 90:
+          return (oy * w) ~/ inputSize;
+        case 180:
+          return ((inputSize - 1 - ox) * w) ~/ inputSize;
+        case 270:
+          return ((inputSize - 1 - oy) * w) ~/ inputSize;
+        default:
+          return (ox * w) ~/ inputSize;
+      }
+    }
+
+    int srcY(int ox, int oy) {
+      switch (rot) {
+        case 90:
+          return ((inputSize - 1 - ox) * h) ~/ inputSize;
+        case 180:
+          return ((inputSize - 1 - oy) * h) ~/ inputSize;
+        case 270:
+          return (ox * h) ~/ inputSize;
+        default:
+          return (oy * h) ~/ inputSize;
+      }
+    }
 
     if (image.format.group == ImageFormatGroup.bgra8888) {
       final bytes = image.planes[0].bytes;
       final stride = image.planes[0].bytesPerRow;
       for (int oy = 0; oy < inputSize; oy++) {
-        final sy = (oy * h) ~/ inputSize;
         for (int ox = 0; ox < inputSize; ox++) {
-          final sx = (ox * w) ~/ inputSize;
+          final sx = srcX(ox, oy);
+          final sy = srcY(ox, oy);
           final idx = sy * stride + sx * 4;
           if (idx + 2 < bytes.length) {
             final dIdx = oy * inputSize + ox;
@@ -273,19 +353,22 @@ class CourtPulseCnnEngine {
       final uPlane = image.planes[1];
       final vPlane = image.planes[2];
       final yRowStride = yPlane.bytesPerRow;
-      final uvRowStride = uPlane.bytesPerRow;
-      final uvPixelStride = uPlane.bytesPerPixel ?? 1;
+      final uRowStride = uPlane.bytesPerRow;
+      final vRowStride = vPlane.bytesPerRow;
+      final uPixelStride = uPlane.bytesPerPixel ?? 1;
+      final vPixelStride = vPlane.bytesPerPixel ?? 1;
 
       for (int oy = 0; oy < inputSize; oy++) {
-        final sy = (oy * h) ~/ inputSize;
         for (int ox = 0; ox < inputSize; ox++) {
-          final sx = (ox * w) ~/ inputSize;
+          final sx = srcX(ox, oy);
+          final sy = srcY(ox, oy);
           final yIdx = sy * yRowStride + sx;
-          final uvIdx = (sy >> 1) * uvRowStride + (sx >> 1) * uvPixelStride;
-          if (yIdx < yPlane.bytes.length && uvIdx < uPlane.bytes.length && uvIdx < vPlane.bytes.length) {
+          final uIdx = (sy >> 1) * uRowStride + (sx >> 1) * uPixelStride;
+          final vIdx = (sy >> 1) * vRowStride + (sx >> 1) * vPixelStride;
+          if (yIdx < yPlane.bytes.length && uIdx < uPlane.bytes.length && vIdx < vPlane.bytes.length) {
             final yp = yPlane.bytes[yIdx];
-            final up = uPlane.bytes[uvIdx] - 128;
-            final vp = vPlane.bytes[uvIdx] - 128;
+            final up = uPlane.bytes[uIdx] - 128;
+            final vp = vPlane.bytes[vIdx] - 128;
 
             final r = (yp + 1.370705 * vp).clamp(0.0, 255.0) / 255.0;
             final g = (yp - 0.337633 * up - 0.698001 * vp).clamp(0.0, 255.0) / 255.0;
@@ -430,4 +513,18 @@ class CourtPulseCnnEngine {
     final unionArea = a.width * a.height + b.width * b.height - interArea;
     return unionArea <= 0 ? 0.0 : interArea / unionArea;
   }
+}
+
+class _FaceMatchCandidate {
+  final int faceIndex;
+  final EnrolledPlayer player;
+  final double cosine;
+  final double rankScore;
+
+  const _FaceMatchCandidate({
+    required this.faceIndex,
+    required this.player,
+    required this.cosine,
+    required this.rankScore,
+  });
 }

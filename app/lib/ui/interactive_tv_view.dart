@@ -73,26 +73,33 @@ class _InteractiveTvViewState extends State<InteractiveTvView> {
                             style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900, fontFamily: 'monospace'),
                           ),
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(width: 10),
                         Expanded(
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                            children: [
-                              Text(
-                                '${snap.playerAName.toUpperCase()}  ${snap.scoreA}',
-                                style: const TextStyle(color: Color(0xFF10B981), fontSize: 20, fontWeight: FontWeight.w900, fontFamily: 'monospace'),
-                              ),
-                              const Text('VS', style: TextStyle(color: Color(0xFF64748B), fontSize: 12, fontFamily: 'monospace')),
-                              Text(
-                                '${snap.scoreB}  ${snap.playerBName.toUpperCase()}',
-                                style: const TextStyle(color: Color(0xFF38BDF8), fontSize: 20, fontWeight: FontWeight.w900, fontFamily: 'monospace'),
-                              ),
-                            ],
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  '${snap.playerAName.toUpperCase()}  ${snap.scoreA}',
+                                  style: const TextStyle(color: Color(0xFF10B981), fontSize: 18, fontWeight: FontWeight.w900, fontFamily: 'monospace'),
+                                ),
+                                const Padding(
+                                  padding: EdgeInsets.symmetric(horizontal: 10),
+                                  child: Text('VS', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11, fontFamily: 'monospace')),
+                                ),
+                                Text(
+                                  '${snap.scoreB}  ${snap.playerBName.toUpperCase()}',
+                                  style: const TextStyle(color: Color(0xFF38BDF8), fontSize: 18, fontWeight: FontWeight.w900, fontFamily: 'monospace'),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
+                        const SizedBox(width: 8),
                         Text(
-                          'PEAK ${snap.peakSmashKmh.toStringAsFixed(0)} km/h',
-                          style: const TextStyle(color: Color(0xFFF59E0B), fontSize: 12, fontWeight: FontWeight.bold, fontFamily: 'monospace'),
+                          '${snap.peakSmashKmh.toStringAsFixed(0)} km/h',
+                          style: const TextStyle(color: Color(0xFFF59E0B), fontSize: 11, fontWeight: FontWeight.bold, fontFamily: 'monospace'),
                         ),
                       ],
                     ),

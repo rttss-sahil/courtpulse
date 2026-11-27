@@ -24,8 +24,8 @@ class _FaceEnrollViewState extends State<FaceEnrollView> {
     final name = _nameController.text.trim();
     if (name.isEmpty) return;
 
-    // Try grabbing live camera face crop first, else fallback to current court feed face ROI
-    Float32List? chw = await grabWebVideoFrameChw();
+    // Grab live mobile/web camera tensor first, then web grabber, then court test feed
+    Float32List? chw = MatchStore.instance.latestChwFrame ?? await grabWebVideoFrameChw();
     if (chw == null) {
       final sim = CourtTestFeed().step(0.0, MatchStore.instance.calibration.value);
       chw = sim.chw128;
@@ -90,6 +90,7 @@ class _FaceEnrollViewState extends State<FaceEnrollView> {
 
     return Scaffold(
       backgroundColor: const Color(0xFF090D12),
+      resizeToAvoidBottomInset: false,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(14),

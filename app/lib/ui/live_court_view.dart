@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../services/match_store.dart';
 import '../vision/court_test_feed.dart';
 import '../vision/courtpulse_cnn_engine.dart';
@@ -35,6 +37,27 @@ class _LiveCourtViewState extends State<LiveCourtView> {
   void initState() {
     super.initState();
     _startInferenceLoop();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _autoStartCamera());
+  }
+
+  Future<void> _autoStartCamera() async {
+    try {
+      _cameras = await availableCameras();
+      if (_cameras.isEmpty) return;
+      final backIdx = _cameras.indexWhere((c) => c.lensDirection == CameraLensDirection.back);
+      _selectedCameraIdx = backIdx >= 0 ? backIdx : 0;
+      await _initCameraAt(_selectedCameraIdx);
+    } on MissingPluginException {
+      // Headless unit test environment: remain cleanly on COURT FEED
+    } on CameraException catch (e) {
+      if (mounted) {
+        setState(() => _cameraError = 'Camera unavailable (${e.code}): tap LIVE CAM to retry.');
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _cameraError = 'Camera start paused: tap LIVE CAM to enable.');
+      }
+    }
   }
 
   @override
@@ -83,6 +106,7 @@ class _LiveCourtViewState extends State<LiveCourtView> {
     int? simRallyIndex,
     bool simLandingPhase = false,
   }) {
+    MatchStore.instance.setLatestChwFrame(chw);
     final sw = Stopwatch()..start();
     final dets = widget.engine.detect(
       chw,
@@ -119,6 +143,10 @@ class _LiveCourtViewState extends State<LiveCourtView> {
         setState(() => _cameraError = 'No physical camera found on this device.');
         return;
       }
+      final backIdx = _cameras.indexWhere((c) => c.lensDirection == CameraLensDirection.back);
+      if (_selectedCameraIdx == 0 && backIdx >= 0) {
+        _selectedCameraIdx = backIdx;
+      }
       await _initCameraAt(_selectedCameraIdx % _cameras.length);
     } catch (e) {
       setState(() => _cameraError = 'Camera init failed: $e');
@@ -135,6 +163,7 @@ class _LiveCourtViewState extends State<LiveCourtView> {
     await ctrl.initialize();
     _cameraController = ctrl;
     _selectedCameraIdx = idx;
+    final sensorOrientation = _cameras[idx].sensorOrientation;
 
     if (!kIsWeb) {
       await ctrl.startImageStream((CameraImage img) {
@@ -143,7 +172,10 @@ class _LiveCourtViewState extends State<LiveCourtView> {
         _lastNativeStreamEval = now;
         _busyInference = true;
         try {
-          final chw = CourtPulseCnnEngine.chwFromCameraImage(img);
+          final chw = CourtPulseCnnEngine.chwFromCameraImage(
+            img,
+            sensorOrientation: sensorOrientation,
+          );
           if (chw != null) _runEngineOnTensor(chw);
         } finally {
           _busyInference = false;
@@ -247,12 +279,34 @@ class _LiveCourtViewState extends State<LiveCourtView> {
             Expanded(
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  return GestureDetector(
+                  final camActive = _useLiveCamera &&
+                      _cameraController != null &&
+                      _cameraController!.value.isInitialized;
+
+                  double displayAspectRatio = constraints.maxWidth / math.max(1.0, constraints.maxHeight);
+                  if (camActive) {
+                    final rawAr = _cameraController!.value.aspectRatio;
+                    final isPortraitUi = constraints.maxHeight > constraints.maxWidth;
+                    final sensorRot = _cameraController!.description.sensorOrientation;
+                    final swapped = !kIsWeb && isPortraitUi && (sensorRot == 90 || sensorRot == 270);
+                    displayAspectRatio = swapped ? (1.0 / rawAr) : rawAr;
+                  }
+
+                  final fitW = math.min(
+                    constraints.maxWidth,
+                    constraints.maxHeight * displayAspectRatio,
+                  );
+                  final fitH = math.min(
+                    constraints.maxHeight,
+                    fitW / displayAspectRatio,
+                  );
+
+                  final activeSurface = GestureDetector(
                     onPanStart: _isCalibrating
                         ? (d) {
                             final norm = Offset(
-                              d.localPosition.dx / constraints.maxWidth,
-                              d.localPosition.dy / constraints.maxHeight,
+                              (d.localPosition.dx / fitW).clamp(0.0, 1.0),
+                              (d.localPosition.dy / fitH).clamp(0.0, 1.0),
                             );
                             int best = 0;
                             double bestDist = 999;
@@ -263,7 +317,7 @@ class _LiveCourtViewState extends State<LiveCourtView> {
                                 best = i;
                               }
                             }
-                            if (bestDist < 0.14) _draggingCornerIdx = best;
+                            if (bestDist < 0.16) _draggingCornerIdx = best;
                           }
                         : null,
                     onPanUpdate: _isCalibrating
@@ -271,50 +325,65 @@ class _LiveCourtViewState extends State<LiveCourtView> {
                             if (_draggingCornerIdx == null) return;
                             final updated = List<Offset>.from(cal.corners);
                             updated[_draggingCornerIdx!] = Offset(
-                              (d.localPosition.dx / constraints.maxWidth).clamp(0.02, 0.98),
-                              (d.localPosition.dy / constraints.maxHeight).clamp(0.05, 0.98),
+                              (d.localPosition.dx / fitW).clamp(0.02, 0.98),
+                              (d.localPosition.dy / fitH).clamp(0.05, 0.98),
                             );
                             store.saveCalibration(cal.copyWith(corners: updated));
                           }
                         : null,
                     onPanEnd: _isCalibrating ? (_) => _draggingCornerIdx = null : null,
+                    child: SizedBox(
+                      width: fitW,
+                      height: fitH,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          if (camActive)
+                            CameraPreview(_cameraController!)
+                          else if (_lastSimState != null)
+                            CustomPaint(
+                              painter: CourtSimPreviewPainter(
+                                player1: _lastSimState!.player1Norm,
+                                player2: _lastSimState!.player2Norm,
+                                shuttle: _lastSimState!.shuttleNorm,
+                                calibration: cal,
+                              ),
+                            )
+                          else
+                            Container(color: const Color(0xFF090D12)),
+
+                          // Bounding Rectangles + Probability % + Court Boundaries aligned 1:1 with frame
+                          CustomPaint(
+                            painter: DetectionOverlayPainter(
+                              detections: snap.detections,
+                              shuttleTrail: snap.shuttleTrail,
+                              calibration: cal,
+                              showCalibrationHandles: _isCalibrating,
+                              lastCallVerdict: snap.lastCallVerdict,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+
+                  return Container(
+                    color: const Color(0xFF06090D),
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        if (_useLiveCamera && _cameraController != null && _cameraController!.value.isInitialized)
-                          CameraPreview(_cameraController!)
-                        else if (_lastSimState != null)
-                          CustomPaint(
-                            painter: CourtSimPreviewPainter(
-                              player1: _lastSimState!.player1Norm,
-                              player2: _lastSimState!.player2Norm,
-                              shuttle: _lastSimState!.shuttleNorm,
-                              calibration: cal,
-                            ),
-                          )
-                        else
-                          Container(color: const Color(0xFF090D12)),
-
-                        // Bounding Rectangles + Probability % + Court Boundaries
-                        CustomPaint(
-                          painter: DetectionOverlayPainter(
-                            detections: snap.detections,
-                            shuttleTrail: snap.shuttleTrail,
-                            calibration: cal,
-                            showCalibrationHandles: _isCalibrating,
-                            lastCallVerdict: snap.lastCallVerdict,
-                          ),
-                        ),
+                        Center(child: activeSurface),
 
                         // Top-left Source Switcher
                         Positioned(
-                          top: 10,
-                          left: 10,
+                          top: 8,
+                          left: 8,
                           child: Row(
+                            mainAxisSize: MainAxisSize.min,
                             children: [
                               _HudChip(
-                                icon: _useLiveCamera ? Icons.videocam : Icons.sports_tennis,
-                                label: _useLiveCamera ? 'LIVE CAM' : 'COURT FEED',
+                                icon: _useLiveCamera ? Icons.videocam : Icons.videocam_off_outlined,
+                                label: _useLiveCamera ? 'LIVE CAM' : 'TEST FEED',
                                 active: _useLiveCamera,
                                 onTap: _toggleCameraMode,
                               ),
@@ -332,13 +401,14 @@ class _LiveCourtViewState extends State<LiveCourtView> {
 
                         // Top-right Boundary Calibration & Singles/Doubles
                         Positioned(
-                          top: 10,
-                          right: 10,
+                          top: 8,
+                          right: 8,
                           child: Row(
+                            mainAxisSize: MainAxisSize.min,
                             children: [
                               _HudChip(
                                 icon: Icons.crop_free,
-                                label: _isCalibrating ? 'DONE CORNERS' : 'CALIBRATE',
+                                label: _isCalibrating ? 'DONE' : 'CORNERS',
                                 active: _isCalibrating,
                                 onTap: () => setState(() => _isCalibrating = !_isCalibrating),
                               ),
@@ -352,7 +422,32 @@ class _LiveCourtViewState extends State<LiveCourtView> {
                           ),
                         ),
 
-                        if (showSmashBanner)
+                        if (_isCalibrating)
+                          Positioned(
+                            top: 44,
+                            left: 0,
+                            right: 0,
+                            child: Center(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF10B981).withValues(alpha: 0.9),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: const Text(
+                                  'DRAG TL / TR / BR / BL CORNERS TO MATCH COURT LINES',
+                                  style: TextStyle(
+                                    color: Color(0xFF090D12),
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w900,
+                                    fontFamily: 'monospace',
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+
+                        if (showSmashBanner && !_isCalibrating)
                           Positioned(
                             top: 52,
                             left: 0,
@@ -379,15 +474,47 @@ class _LiveCourtViewState extends State<LiveCourtView> {
 
                         if (_cameraError != null)
                           Positioned(
-                            bottom: 12,
-                            left: 12,
-                            right: 12,
+                            bottom: 10,
+                            left: 10,
+                            right: 10,
                             child: Container(
-                              padding: const EdgeInsets.all(8),
-                              color: const Color(0xFFEF4444).withValues(alpha: 0.9),
-                              child: Text(
-                                _cameraError!,
-                                style: const TextStyle(color: Colors.white, fontSize: 11, fontFamily: 'monospace'),
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF0E151F).withValues(alpha: 0.95),
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(color: const Color(0xFFEF4444)),
+                              ),
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.videocam_off, color: Color(0xFFEF4444), size: 16),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      _cameraError!,
+                                      style: const TextStyle(color: Colors.white, fontSize: 10.5, fontFamily: 'monospace'),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  InkWell(
+                                    onTap: _toggleCameraMode,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFF10B981),
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                      child: const Text(
+                                        'ENABLE CAM',
+                                        style: TextStyle(color: Color(0xFF090D12), fontSize: 10, fontWeight: FontWeight.w900, fontFamily: 'monospace'),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  InkWell(
+                                    onTap: () => setState(() => _cameraError = null),
+                                    child: const Icon(Icons.close, color: Color(0xFF94A3B8), size: 16),
+                                  ),
+                                ],
                               ),
                             ),
                           ),
@@ -504,15 +631,20 @@ class _ScoreTile extends StatelessWidget {
                     margin: const EdgeInsets.only(right: 4),
                     decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
                   ),
-                Text(
-                  name.toUpperCase(),
-                  style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold, fontFamily: 'monospace'),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 76),
+                  child: Text(
+                    name.toUpperCase(),
+                    style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold, fontFamily: 'monospace'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ],
             ),
             Text(
               'SMASHES: $smashes',
-              style: const TextStyle(color: Color(0xFF64748B), fontSize: 9.5, fontFamily: 'monospace'),
+              style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 9.5, fontFamily: 'monospace'),
             ),
           ],
         ),

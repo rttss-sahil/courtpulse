@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../models/vision_models.dart';
 
@@ -111,6 +112,7 @@ class DetectionOverlayPainter extends CustomPainter {
   }
 
   void _drawDetectionBoxes(Canvas canvas, Size size) {
+    final placedLabels = <Rect>[];
     for (final det in detections) {
       final rect = Rect.fromLTRB(
         det.normalizedRect.left * size.width,
@@ -144,7 +146,7 @@ class DetectionOverlayPainter extends CustomPainter {
       canvas.drawLine(rect.bottomRight, rect.bottomRight - const Offset(tick, 0), tickPaint);
       canvas.drawLine(rect.bottomRight, rect.bottomRight - const Offset(0, tick), tickPaint);
 
-      // Probability % Badge above rectangle
+      // Probability % Badge with non-overlapping placement
       final tp = TextPainter(
         text: TextSpan(
           text: det.badgeText,
@@ -158,13 +160,30 @@ class DetectionOverlayPainter extends CustomPainter {
         textDirection: TextDirection.ltr,
       )..layout();
 
-      final labelY = (rect.top - tp.height - 4).clamp(2.0, size.height - tp.height - 4);
-      final labelRect = Rect.fromLTWH(
-        rect.left.clamp(2.0, size.width - tp.width - 10),
-        labelY,
-        tp.width + 8,
-        tp.height + 3,
-      );
+      final badgeW = tp.width + 8;
+      final badgeH = tp.height + 3;
+      final maxX = math.max(2.0, size.width - badgeW - 2);
+      final maxY = math.max(2.0, size.height - badgeH - 2);
+      final labelX = rect.left.clamp(2.0, maxX).toDouble();
+      var labelY = (rect.top - badgeH - 2).clamp(2.0, maxY).toDouble();
+      var labelRect = Rect.fromLTWH(labelX, labelY, badgeW, badgeH);
+
+      // Avoid colliding with previously drawn badges (e.g. Player & Face boxes)
+      for (int attempt = 0; attempt < 4; attempt++) {
+        final overlaps = placedLabels.any((p) => p.overlaps(labelRect));
+        if (!overlaps) break;
+        final candidateBelow = (rect.bottom + 2).clamp(2.0, maxY).toDouble();
+        final candidateUp = (labelY - badgeH - 2).clamp(2.0, maxY).toDouble();
+        if (attempt == 0 && det.label == DetectionLabel.face) {
+          labelY = candidateBelow;
+        } else if (candidateUp > 2.0) {
+          labelY = candidateUp;
+        } else {
+          labelY = (labelY + badgeH + 2).clamp(2.0, maxY).toDouble();
+        }
+        labelRect = Rect.fromLTWH(labelX, labelY, badgeW, badgeH);
+      }
+      placedLabels.add(labelRect);
 
       canvas.drawRRect(
         RRect.fromRectAndRadius(labelRect, const Radius.circular(3)),

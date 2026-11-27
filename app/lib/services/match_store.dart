@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/vision_models.dart';
@@ -172,6 +173,12 @@ class MatchStore {
   final ValueNotifier<List<SavedPointRecord>> savedPoints = ValueNotifier([]);
   final ValueNotifier<CourtCalibration> calibration = ValueNotifier(CourtCalibration.defaultPerspective());
 
+  // Latest camera/feed CHW tensor so FaceEnrollView works across mobile + web
+  Float32List? latestChwFrame;
+  void setLatestChwFrame(Float32List chw) {
+    latestChwFrame = chw;
+  }
+
   // Temporal shuttle state for physics & rally auto-scoring
   Offset? _prevShuttleCourtM;
   DateTime? _prevShuttleTime;
@@ -260,11 +267,14 @@ class MatchStore {
   }
 
   void _syncRecognizedNames() {
-    String nameA = live.value.playerAName;
-    String nameB = live.value.playerBName;
+    String nameA = 'Player A';
+    String nameB = 'Opponent';
     for (final p in enrolledPlayers.value) {
       if (p.side == 'A') nameA = p.name;
       if (p.side == 'B') nameB = p.name;
+    }
+    if (nameB.toLowerCase() == nameA.toLowerCase()) {
+      nameB = 'Opponent';
     }
     live.value = live.value.copyWith(playerAName: nameA, playerBName: nameB);
   }
@@ -282,17 +292,29 @@ class MatchStore {
     String pA = live.value.playerAName;
     String pB = live.value.playerBName;
 
-    // 1. Update active player identity from recognized faces
+    // 1. Update active player identity from recognized faces without colliding A & B
+    double bestAConf = -1.0;
+    double bestBConf = -1.0;
     for (final det in rawDetections) {
       if (det.label == DetectionLabel.face &&
           det.identityName != null &&
           det.identityName != 'Unknown Player') {
+        final conf = det.identityConfidence ?? det.probability;
         if (det.normalizedRect.center.dy >= 0.5) {
-          pA = det.identityName!;
+          if (conf > bestAConf) {
+            bestAConf = conf;
+            pA = det.identityName!;
+          }
         } else {
-          pB = det.identityName!;
+          if (conf > bestBConf && det.identityName!.toLowerCase() != pA.toLowerCase()) {
+            bestBConf = conf;
+            pB = det.identityName!;
+          }
         }
       }
+    }
+    if (pB.toLowerCase() == pA.toLowerCase()) {
+      pB = 'Opponent';
     }
 
     // 2. Analyze shuttlecock kinematics & smash velocity

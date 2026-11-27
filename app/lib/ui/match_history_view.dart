@@ -30,18 +30,20 @@ class _MatchHistoryViewState extends State<MatchHistoryView> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'SAVED POINTS & REPLAY ARCHIVE',
-                            style: TextStyle(color: Color(0xFF10B981), fontSize: 13, fontWeight: FontWeight.bold, fontFamily: 'monospace'),
-                          ),
-                          Text(
-                            '${points.length} rallies logged locally • tap any point to inspect trajectory',
-                            style: const TextStyle(color: Color(0xFF64748B), fontSize: 10.5, fontFamily: 'monospace'),
-                          ),
-                        ],
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'SAVED POINTS & REPLAY ARCHIVE',
+                              style: TextStyle(color: Color(0xFF10B981), fontSize: 13, fontWeight: FontWeight.bold, fontFamily: 'monospace'),
+                            ),
+                            Text(
+                              '${points.length} rallies logged locally • tap any point to inspect trajectory',
+                              style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 10.5, fontFamily: 'monospace'),
+                            ),
+                          ],
+                        ),
                       ),
                       if (points.isNotEmpty)
                         TextButton.icon(

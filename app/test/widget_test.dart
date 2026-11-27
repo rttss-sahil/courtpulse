@@ -105,6 +105,44 @@ void main() {
       expect(MatchStore.instance.savedPoints.value, isEmpty);
     });
 
+    test('Face ID deduplication keeps single enrolled player on their own side without labeling opponent', () async {
+      await MatchStore.instance.resetMatch();
+      final cal = CourtCalibration.defaultPerspective();
+      final sim = CourtTestFeed().step(0.25, cal);
+      final nearFace = CourtPulseCnnEngine.cropAndResizeChw(
+        sim.chw128,
+        128,
+        128,
+        const Rect.fromLTRB(0.42, 0.56, 0.58, 0.72),
+        32,
+        32,
+      );
+      final emb = engine.encodeFace(nearFace);
+      final sahil = EnrolledPlayer(
+        id: 'p_sahil_unique',
+        name: 'Sahil',
+        side: 'A',
+        embedding: emb,
+        enrolledAt: DateTime.now(),
+      );
+      await MatchStore.instance.enrollPlayer(sahil);
+
+      final detections = engine.detect(
+        sim.chw128,
+        enrolledPlayers: [sahil],
+        calibration: cal,
+        confThreshold: 0.35,
+      );
+      final namedSahil = detections
+          .where((d) => d.label == DetectionLabel.face && d.identityName == 'Sahil')
+          .toList();
+      expect(namedSahil.length, lessThanOrEqualTo(1));
+
+      MatchStore.instance.ingestDetections(detections, inferenceMs: 10.0);
+      expect(MatchStore.instance.live.value.playerAName, equals('Sahil'));
+      expect(MatchStore.instance.live.value.playerBName, isNot(equals('Sahil')));
+    });
+
     testWidgets('CourtPulseApp boots cleanly into COURT CAM, INTERACTIVE TV, SAVED POINTS, FACE ID', (tester) async {
       await tester.pumpWidget(CourtPulseApp(engine: engine));
       await tester.pump(const Duration(milliseconds: 200));
