@@ -328,19 +328,59 @@ class CourtPulseCnnEngine {
       }
     }
 
-    if (image.format.group == ImageFormatGroup.bgra8888) {
+    // Single plane BGRA / RGBA (iOS, Android, or canvas buffers)
+    if (image.planes.length == 1 || image.format.group == ImageFormatGroup.bgra8888) {
       final bytes = image.planes[0].bytes;
       final stride = image.planes[0].bytesPerRow;
+      final bpp = image.planes[0].bytesPerPixel ?? 4;
+      final isBgra = image.format.group == ImageFormatGroup.bgra8888;
       for (int oy = 0; oy < inputSize; oy++) {
         for (int ox = 0; ox < inputSize; ox++) {
           final sx = srcX(ox, oy);
           final sy = srcY(ox, oy);
-          final idx = sy * stride + sx * 4;
+          final idx = sy * stride + sx * bpp;
           if (idx + 2 < bytes.length) {
             final dIdx = oy * inputSize + ox;
-            out[dIdx] = bytes[idx + 2] / 255.0; // R
+            out[dIdx] = (isBgra ? bytes[idx + 2] : bytes[idx]) / 255.0; // R
             out[planeSize + dIdx] = bytes[idx + 1] / 255.0; // G
-            out[2 * planeSize + dIdx] = bytes[idx] / 255.0; // B
+            out[2 * planeSize + dIdx] = (isBgra ? bytes[idx] : bytes[idx + 2]) / 255.0; // B
+          }
+        }
+      }
+      return out;
+    }
+
+    // 2-plane semi-planar YUV (NV12 / NV21 / iOS bi-planar YUV420)
+    if (image.planes.length == 2) {
+      final yPlane = image.planes[0];
+      final uvPlane = image.planes[1];
+      final yRowStride = yPlane.bytesPerRow;
+      final uvRowStride = uvPlane.bytesPerRow;
+      final uvPixelStride = uvPlane.bytesPerPixel ?? 2;
+      final isNv21 = image.format.group == ImageFormatGroup.nv21;
+
+      for (int oy = 0; oy < inputSize; oy++) {
+        for (int ox = 0; ox < inputSize; ox++) {
+          final sx = srcX(ox, oy);
+          final sy = srcY(ox, oy);
+          final yIdx = sy * yRowStride + sx;
+          final uvIdx = (sy >> 1) * uvRowStride + (sx >> 1) * uvPixelStride;
+
+          if (yIdx < yPlane.bytes.length && uvIdx + 1 < uvPlane.bytes.length) {
+            final yp = yPlane.bytes[yIdx];
+            final b1 = uvPlane.bytes[uvIdx] - 128;
+            final b2 = uvPlane.bytes[uvIdx + 1] - 128;
+            final up = isNv21 ? b2 : b1;
+            final vp = isNv21 ? b1 : b2;
+
+            final r = (yp + 1.370705 * vp).clamp(0.0, 255.0) / 255.0;
+            final g = (yp - 0.337633 * up - 0.698001 * vp).clamp(0.0, 255.0) / 255.0;
+            final b = (yp + 1.732446 * up).clamp(0.0, 255.0) / 255.0;
+
+            final dIdx = oy * inputSize + ox;
+            out[dIdx] = r;
+            out[planeSize + dIdx] = g;
+            out[2 * planeSize + dIdx] = b;
           }
         }
       }
@@ -348,7 +388,7 @@ class CourtPulseCnnEngine {
     }
 
     if (image.planes.length >= 3) {
-      // YUV420
+      // YUV420 3-plane
       final yPlane = image.planes[0];
       final uPlane = image.planes[1];
       final vPlane = image.planes[2];

@@ -6,10 +6,40 @@ import 'courtpulse_cnn_engine.dart';
 web.HTMLCanvasElement? _offscreenCanvas;
 web.BroadcastChannel? _tvChannel;
 
+web.HTMLVideoElement? _findVideo() {
+  final direct = web.document.querySelector('video') as web.HTMLVideoElement?;
+  if (direct != null && direct.videoWidth > 0 && direct.videoHeight > 0) return direct;
+
+  final all = web.document.querySelectorAll('*');
+  for (int i = 0; i < all.length; i++) {
+    final item = all.item(i);
+    if (item != null && item.isA<web.Element>()) {
+      final el = item as web.Element;
+      if (el.shadowRoot != null) {
+        final v = el.shadowRoot!.querySelector('video') as web.HTMLVideoElement?;
+        if (v != null && v.videoWidth > 0 && v.videoHeight > 0) return v;
+      }
+    }
+  }
+
+  if (direct != null) return direct;
+  for (int i = 0; i < all.length; i++) {
+    final item = all.item(i);
+    if (item != null && item.isA<web.Element>()) {
+      final el = item as web.Element;
+      if (el.shadowRoot != null) {
+        final v = el.shadowRoot!.querySelector('video') as web.HTMLVideoElement?;
+        if (v != null) return v;
+      }
+    }
+  }
+  return null;
+}
+
 /// Captures pixels directly from the live HTML5 <video> element rendered by camera_web
 /// and returns a normalized [3, 128, 128] CHW Float32List for real CNN inference.
 Future<Float32List?> grabWebVideoFrameChw() async {
-  final video = web.document.querySelector('video') as web.HTMLVideoElement?;
+  final video = _findVideo();
   if (video == null || video.videoWidth == 0 || video.videoHeight == 0) {
     return null;
   }

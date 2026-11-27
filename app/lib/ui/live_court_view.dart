@@ -112,7 +112,7 @@ class _LiveCourtViewState extends State<LiveCourtView> {
       chw,
       enrolledPlayers: MatchStore.instance.enrolledPlayers.value,
       calibration: MatchStore.instance.calibration.value,
-      confThreshold: 0.42,
+      confThreshold: 0.35,
     );
     sw.stop();
 
@@ -184,6 +184,8 @@ class _LiveCourtViewState extends State<LiveCourtView> {
     }
 
     if (mounted) {
+      _lastSimState = null;
+      MatchStore.instance.clearSimulatedState();
       setState(() {
         _useLiveCamera = true;
         _cameraError = null;
@@ -252,10 +254,13 @@ class _LiveCourtViewState extends State<LiveCourtView> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'SHUTTLE ${snap.currentShuttleKmh.toStringAsFixed(0)} km/h • CNN ${snap.inferenceMs.toStringAsFixed(1)}ms',
-                          style: const TextStyle(
-                            color: Color(0xFF94A3B8),
+                          _useLiveCamera
+                              ? 'LIVE CAM • ${snap.detections.length} DETECTED • CNN ${snap.inferenceMs.toStringAsFixed(1)}ms'
+                              : 'DEMO FEED • SHUTTLE ${snap.currentShuttleKmh.toStringAsFixed(0)} km/h • CNN ${snap.inferenceMs.toStringAsFixed(1)}ms',
+                          style: TextStyle(
+                            color: _useLiveCamera ? const Color(0xFF10B981) : const Color(0xFF94A3B8),
                             fontSize: 9.5,
+                            fontWeight: _useLiveCamera ? FontWeight.bold : FontWeight.normal,
                             fontFamily: 'monospace',
                           ),
                         ),
@@ -382,8 +387,8 @@ class _LiveCourtViewState extends State<LiveCourtView> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               _HudChip(
-                                icon: _useLiveCamera ? Icons.videocam : Icons.videocam_off_outlined,
-                                label: _useLiveCamera ? 'LIVE CAM' : 'TEST FEED',
+                                icon: _useLiveCamera ? Icons.videocam : Icons.smart_display_outlined,
+                                label: _useLiveCamera ? 'LIVE CAMERA' : 'DEMO MATCH',
                                 active: _useLiveCamera,
                                 onTap: _toggleCameraMode,
                               ),

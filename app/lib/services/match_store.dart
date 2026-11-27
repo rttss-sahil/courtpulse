@@ -179,6 +179,24 @@ class MatchStore {
     latestChwFrame = chw;
   }
 
+  void clearSimulatedState() {
+    _trailNorm.clear();
+    _prevShuttleCourtM = null;
+    _prevShuttleTime = null;
+    _rallyPeakKmh = 0.0;
+    _rallyShots = 0;
+    _stationaryFrames = 0;
+    live.value = live.value.copyWith(
+      detections: [],
+      shuttleTrail: [],
+      currentShuttleKmh: 0.0,
+      peakSmashKmh: 0.0,
+      lastCallVerdict: 'LIVE READY',
+      activeGuidance: 'Live camera active — track players, racket, face and shuttlecock.',
+      lastSmashAlertAt: null,
+    );
+  }
+
   // Temporal shuttle state for physics & rally auto-scoring
   Offset? _prevShuttleCourtM;
   DateTime? _prevShuttleTime;
@@ -333,6 +351,12 @@ class MatchStore {
     DateTime? smashAt = live.value.lastSmashAlertAt;
     String verdict = live.value.lastCallVerdict;
     double marginCm = live.value.lastMarginCm;
+
+    // Decay trail and speed if no shuttlecock in current live camera frame
+    if (simRallyIndex == null && shuttle == null) {
+      if (_trailNorm.isNotEmpty) _trailNorm.removeAt(0);
+      speedKmh = 0.0;
+    }
 
     final enriched = <DetectedObject>[];
     for (final det in rawDetections) {
