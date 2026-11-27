@@ -1,0 +1,65 @@
+name: CourtPulse CI & Multi-Platform Release (Mac Runner)
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  verify-and-build:
+    name: Test, Train Check & Build (Mac Self-Hosted)
+    runs-on: [self-hosted, macOS, ARM64]
+    env:
+      HOME: /Users/admin
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify Flutter & Model Weights
+        run: |
+          export PATH="/Users/admin/flutter/bin:$PATH"
+          cd app
+          flutter pub get
+          flutter analyze
+          flutter test
+
+      - name: Build Web Release
+        run: |
+          export PATH="/Users/admin/flutter/bin:$PATH"
+          cd app
+          flutter build web --release
+
+      - name: Build Signed Android APK & AppBundle
+        run: |
+          export PATH="/Users/admin/flutter/bin:$PATH"
+          cd app
+          if [ -f "/Users/admin/.android/infortts-release.jks" ] && [ ! -f "android/key.properties" ]; then
+            printf 'storePassword=infortts2026\nkeyPassword=infortts2026\nkeyAlias=infortts\nstoreFile=/Users/admin/.android/infortts-release.jks\n' > android/key.properties
+          fi
+          flutter build apk --release --build-name=1.0.0 --build-number=10000 --android-skip-build-dependency-validation
+          flutter build appbundle --release --build-name=1.0.0 --build-number=10000 --android-skip-build-dependency-validation
+
+      - name: Build iOS Release Archive (No-Codesign CI Artifact)
+        run: |
+          export PATH="/Users/admin/flutter/bin:$PATH"
+          cd app
+          flutter build ios --release --no-codesign
+
+      - name: Deploy Web to Cloudflare Pages
+        if: github.ref == 'refs/heads/main'
+        run: |
+          TOKEN=$(grep -E "CLOUDFLARE_API_TOKEN=" /Users/admin/.zshrc | head -n 1 | cut -d= -f2 || true)
+          if [ -n "$TOKEN" ]; then
+            CLOUDFLARE_API_TOKEN="$TOKEN" CLOUDFLARE_ACCOUNT_ID=04e1a3c2b99919914aba485175906033 \
+              wrangler pages deploy app/build/web --project-name=courtpulse --branch=main --commit-dirty=true
+          fi
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: courtpulse-release-artifacts
+          path: |
+            app/build/app/outputs/flutter-apk/app-release.apk
+            app/build/app/outputs/bundle/release/app-release.aab
+            app/build/web

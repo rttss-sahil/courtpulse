@@ -1,0 +1,181 @@
+{
+  "model": "CourtVisionNet-v1 + FaceEmbedNet-v1",
+  "input_size": 128,
+  "grid_size": 8,
+  "face_size": 32,
+  "embed_dim": 32,
+  "classes": [
+    "Shuttlecock",
+    "Player",
+    "Face",
+    "Racket",
+    "CourtCorner"
+  ],
+  "metrics": {
+    "detector_precision": 0.9012,
+    "detector_recall": 0.9846,
+    "class_accuracy": 0.9821,
+    "face_same_id_cosine": 0.915,
+    "face_diff_id_cosine": -0.0491
+  },
+  "layers": [
+    {
+      "name": "det_stage1",
+      "w_shape": [
+        16,
+        3,
+        3,
+        3
+      ],
+      "w_offset": 0,
+      "w_len": 432,
+      "b_shape": [
+        16
+      ],
+      "b_offset": 1728,
+      "b_len": 16
+    },
+    {
+      "name": "det_stage2",
+      "w_shape": [
+        32,
+        16,
+        3,
+        3
+      ],
+      "w_offset": 1792,
+      "w_len": 4608,
+      "b_shape": [
+        32
+      ],
+      "b_offset": 20224,
+      "b_len": 32
+    },
+    {
+      "name": "det_stage3",
+      "w_shape": [
+        48,
+        32,
+        3,
+        3
+      ],
+      "w_offset": 20352,
+      "w_len": 13824,
+      "b_shape": [
+        48
+      ],
+      "b_offset": 75648,
+      "b_len": 48
+    },
+    {
+      "name": "det_stage4",
+      "w_shape": [
+        64,
+        48,
+        3,
+        3
+      ],
+      "w_offset": 75840,
+      "w_len": 27648,
+      "b_shape": [
+        64
+      ],
+      "b_offset": 186432,
+      "b_len": 64
+    },
+    {
+      "name": "det_stage5",
+      "w_shape": [
+        64,
+        64,
+        3,
+        3
+      ],
+      "w_offset": 186688,
+      "w_len": 36864,
+      "b_shape": [
+        64
+      ],
+      "b_offset": 334144,
+      "b_len": 64
+    },
+    {
+      "name": "det_head",
+      "w_shape": [
+        10,
+        64,
+        1,
+        1
+      ],
+      "w_offset": 334400,
+      "w_len": 640,
+      "b_shape": [
+        10
+      ],
+      "b_offset": 336960,
+      "b_len": 10
+    },
+    {
+      "name": "face_c1",
+      "w_shape": [
+        16,
+        3,
+        3,
+        3
+      ],
+      "w_offset": 337000,
+      "w_len": 432,
+      "b_shape": [
+        16
+      ],
+      "b_offset": 338728,
+      "b_len": 16
+    },
+    {
+      "name": "face_c2",
+      "w_shape": [
+        32,
+        16,
+        3,
+        3
+      ],
+      "w_offset": 338792,
+      "w_len": 4608,
+      "b_shape": [
+        32
+      ],
+      "b_offset": 357224,
+      "b_len": 32
+    },
+    {
+      "name": "face_c3",
+      "w_shape": [
+        48,
+        32,
+        3,
+        3
+      ],
+      "w_offset": 357352,
+      "w_len": 13824,
+      "b_shape": [
+        48
+      ],
+      "b_offset": 412648,
+      "b_len": 48
+    },
+    {
+      "name": "face_fc",
+      "w_shape": [
+        32,
+        48
+      ],
+      "w_offset": 412840,
+      "w_len": 1536,
+      "b_shape": [
+        32
+      ],
+      "b_offset": 418984,
+      "b_len": 32
+    }
+  ]
+}

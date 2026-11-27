@@ -1,0 +1,10 @@
+app/build/
+app/.dart_tool/
+app/.flutter-plugins-dependencies
+app/.packages
+app/android/key.properties
+app/ios/Pods/
+app/ios/.symlinks/
+ml/checkpoints/
+.DS_Store
+__pycache__/
