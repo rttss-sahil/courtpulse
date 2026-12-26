@@ -1,5 +1,13 @@
 # CourtPulse — Badminton Vision, Point Counter & Interactive TV
 
+<!-- github-badges:start -->
+[![Stars](https://img.shields.io/github/stars/rttss-sahil/courtpulse?style=flat-square&logo=github)](https://github.com/rttss-sahil/courtpulse/stargazers) [![Forks](https://img.shields.io/github/forks/rttss-sahil/courtpulse?style=flat-square&logo=github)](https://github.com/rttss-sahil/courtpulse/network/members) [![Watchers](https://img.shields.io/github/watchers/rttss-sahil/courtpulse?style=flat-square&logo=github)](https://github.com/rttss-sahil/courtpulse/watchers) [![Issues](https://img.shields.io/github/issues/rttss-sahil/courtpulse?style=flat-square)](https://github.com/rttss-sahil/courtpulse/issues) [![Pull Requests](https://img.shields.io/github/issues-pr/rttss-sahil/courtpulse?style=flat-square)](https://github.com/rttss-sahil/courtpulse/pulls) [![Contributors](https://img.shields.io/github/contributors/rttss-sahil/courtpulse?style=flat-square)](https://github.com/rttss-sahil/courtpulse/graphs/contributors)
+
+[![Last Commit](https://img.shields.io/github/last-commit/rttss-sahil/courtpulse?style=flat-square)](https://github.com/rttss-sahil/courtpulse/commits) [![Commit Activity](https://img.shields.io/github/commit-activity/m/rttss-sahil/courtpulse?style=flat-square)](https://github.com/rttss-sahil/courtpulse/pulse) [![Top Language](https://img.shields.io/github/languages/top/rttss-sahil/courtpulse?style=flat-square)](https://github.com/rttss-sahil/courtpulse) [![Repo Size](https://img.shields.io/github/repo-size/rttss-sahil/courtpulse?style=flat-square)](https://github.com/rttss-sahil/courtpulse) [![License](https://img.shields.io/github/license/rttss-sahil/courtpulse?style=flat-square)](https://github.com/rttss-sahil/courtpulse) [![Release](https://img.shields.io/github/v/release/rttss-sahil/courtpulse?include_prereleases&style=flat-square)](https://github.com/rttss-sahil/courtpulse/releases) [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=flat-square)](https://github.com/rttss-sahil/courtpulse/pulls)
+
+[![CI: Ci Release](https://github.com/rttss-sahil/courtpulse/actions/workflows/ci-release.yml/badge.svg)](https://github.com/rttss-sahil/courtpulse/actions/workflows/ci-release.yml)
+<!-- github-badges:end -->
+
 Standalone multi-platform Flutter + PyTorch Vision app (`Web`, `Android`, `iOS`, `macOS`) ready for standalone sharing or future integration into Infortts.
 
 ## Capabilities
@@ -14,3 +22,27 @@ Standalone multi-platform Flutter + PyTorch Vision app (`Web`, `Android`, `iOS`,
   - Live broadcast scoreboard, bounding overlays, 2D BWF court radar, and clickable point checkout (`?tv=1` second-screen broadcast sync).
 - **GitHub Actions CI/CD (Mac Runner)**:
   - Runs on `[self-hosted, macOS, ARM64]` via `.github/workflows/ci-release.yml` (replaces Jenkins).
+
+<!-- github-insights:start -->
+
+---
+
+## Star History
+
+<a href="https://star-history.com/#rttss-sahil/courtpulse&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=rttss-sahil/courtpulse&type=Date&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=rttss-sahil/courtpulse&type=Date" />
+    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=rttss-sahil/courtpulse&type=Date" />
+  </picture>
+</a>
+
+## Contributors & Activity
+
+<a href="https://github.com/rttss-sahil/courtpulse/graphs/contributors">
+  <img alt="Contributors" src="https://contrib.rocks/image?repo=rttss-sahil/courtpulse" />
+</a>
+
+- [Pulse & Summary](https://github.com/rttss-sahil/courtpulse/pulse) · [Commit Activity](https://github.com/rttss-sahil/courtpulse/graphs/commit-activity) · [Contributors Graph](https://github.com/rttss-sahil/courtpulse/graphs/contributors) · [Network Graph](https://github.com/rttss-sahil/courtpulse/network) · [Issues](https://github.com/rttss-sahil/courtpulse/issues) · [Pull Requests](https://github.com/rttss-sahil/courtpulse/pulls)
+
+<!-- github-insights:end -->
